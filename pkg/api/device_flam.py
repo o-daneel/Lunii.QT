@@ -362,6 +362,30 @@ class FlamDevice(QtCore.QObject):
         return file
 
     def import_story(self, story_path):
+        # a failed import must not leave a story folder outside the library index
+        story_dirs_before = self.__story_dirs()
+        try:
+            imported = self.__import_archive(story_path)
+        except Exception:
+            self.__remove_new_story_dirs(story_dirs_before)
+            raise
+        if not imported:
+            self.__remove_new_story_dirs(story_dirs_before)
+        return imported
+
+    def __story_dirs(self):
+        stories_dir = Path(self.mount_point).joinpath(self.STORIES_BASEDIR)
+        return set(os.listdir(stories_dir)) if stories_dir.is_dir() else set()
+
+    def __remove_new_story_dirs(self, story_dirs_before):
+        for name in self.__story_dirs() - story_dirs_before:
+            self.signal_logger.emit(logging.WARNING, QCoreApplication.translate("FlamDevice", "Removing partially imported story {}").format(name))
+            try:
+                shutil.rmtree(Path(self.mount_point).joinpath(self.STORIES_BASEDIR, name))
+            except OSError as e:
+                self.signal_logger.emit(logging.ERROR, str(e))
+
+    def __import_archive(self, story_path):
         archive_type = TYPE_UNK
 
         self.signal_logger.emit(logging.INFO, QCoreApplication.translate("FlamDevice", "🚧 Loading {}...").format(story_path))
