@@ -319,8 +319,14 @@ def thirdparty_db_add_story(uuid: UUID, title: str, desc: str):
             db = Path(FILE_THIRD_PARTY_DB)
             db.unlink(FILE_THIRD_PARTY_DB)
 
+    # an archive without metadata must not erase what the DB already knows
+    known = next((entry for entry in db_stories.values()
+                  if str(entry.get('uuid', '')).upper() == str(uuid).upper() and entry.get('title')), {})
+
     # creating new entry
-    db_stories[uuid.hex] = {'uuid': str(uuid), 'title': title, 'description': desc}
+    db_stories[uuid.hex] = {'uuid': str(uuid),
+                            'title': title or known.get('title'),
+                            'description': desc or known.get('description')}
 
     # saving updated db
     with open(FILE_THIRD_PARTY_DB, "w", encoding='utf-8') as fp_db:
