@@ -198,7 +198,7 @@ class FlamDevice(QtCore.QObject):
         try:
             stories_uuid_found.extend([entry for entry in os.listdir(hidden_content_dir) if os.path.isdir(os.path.join(hidden_content_dir, entry))])
         except FileNotFoundError:
-            return recovered
+            pass
         stories_uuid_found.sort()
 
         for index, story in enumerate(stories_uuid_found):
@@ -264,7 +264,10 @@ class FlamDevice(QtCore.QObject):
 
         # getting all hidden stories
         hidden_content_dir = os.path.join(self.mount_point, self.HIDDEN_STORIES_BASEDIR)
-        stories_uuid_found.extend([entry for entry in os.listdir(hidden_content_dir) if os.path.isdir(os.path.join(hidden_content_dir, entry))])
+        try:
+            stories_uuid_found.extend([entry for entry in os.listdir(hidden_content_dir) if os.path.isdir(os.path.join(hidden_content_dir, entry))])
+        except FileNotFoundError:
+            pass
         
         stories_uuid_found.sort()
 
