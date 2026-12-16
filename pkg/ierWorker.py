@@ -100,8 +100,24 @@ class ierWorker(QObject):
         self.signal_message.emit(self.tr("🛑 Aborted"))
         QThread.currentThread().quit()
 
+    def _try_item(self, action, *args):
+        """Run one item of a batch, an exception fails this item only."""
+        try:
+            return action(*args)
+        except Exception as e:
+            self.signal_message.emit(self.tr("🛑 Error : {}").format(e))
+            self.signal_message.emit(self.tr("Trace\n{}").format(traceback.format_exc()))
+            traceback.print_exc()
+            return False
+
+    def _report_failures(self, failed):
+        if failed:
+            self.signal_showlog.emit()
+            self.signal_message.emit(self.tr("🛑 {} failed : {}").format(len(failed), ", ".join(failed)))
+
     def _task_import(self):
         success = 0
+        failed = []
 
         # on flam device, import is very long. Showing log to notify user
         if len(self.items) and self.audio_device.device_version == FLAM_V1:
@@ -117,7 +133,7 @@ class ierWorker(QObject):
 
             self.signal_total_progress.emit(index, len(self.items))
             ts_start = time.time()
-            if self.audio_device.import_story(file):
+            if self._try_item(self.audio_device.import_story, file):
                 ts_end = time.time()
                 duration = ts_end - ts_start
                 if duration > 120:
@@ -132,6 +148,7 @@ class ierWorker(QObject):
             else:
                 self.signal_showlog.emit()
                 self.signal_message.emit(self.tr("🛑 Failed to import : '{}'").format(file))
+                failed.append(os.path.basename(file))
 
             self.signal_refresh.emit()
 
@@ -146,10 +163,12 @@ class ierWorker(QObject):
         # done
         self.signal_finished.emit()
         self.signal_refresh.emit()
+        self._report_failures(failed)
         self.signal_message.emit(self.tr("✅ Import done : {}/{}").format(success, len(self.items)))
 
     def _task_export(self):
         success = 0
+        failed = []
 
         # Save all files
         for index, str_uuid in enumerate(self.items):
@@ -166,13 +185,15 @@ class ierWorker(QObject):
 
             self.signal_total_progress.emit(index, len(self.items))
             
-            res = self.audio_device.export_story(str_uuid, self.out_dir)
+            res = self._try_item(self.audio_device.export_story, str_uuid, self.out_dir)
             if res:
                 self.signal_message.emit(self.tr("👍 Story exported to '{}'").format(res))
                 success += 1
             else:
+                story_name = story_to_export.name if story_to_export else str_uuid
                 self.signal_showlog.emit()
-                self.signal_message.emit(self.tr("🛑 Failed to export : '{}'").format(story_to_export.name))
+                self.signal_message.emit(self.tr("🛑 Failed to export : '{}'").format(story_name))
+                failed.append(story_name)
             self.signal_refresh.emit()
 
         if self.abort_process:
@@ -182,10 +203,12 @@ class ierWorker(QObject):
         # done
         self.signal_finished.emit()
         self.signal_refresh.emit()
+        self._report_failures(failed)
         self.signal_message.emit(self.tr("✅ Export done : {}/{}").format(success, len(self.items)))
 
     def _task_remove(self):
         success = 0
+        failed = []
 
         for index, str_uuid in enumerate(self.items):
             if self.abort_process:
@@ -195,13 +218,15 @@ class ierWorker(QObject):
             self.signal_total_progress.emit(index, len(self.items))
             # remove story contents from device
             story_to_remove = self.audio_device.stories.get_story(str_uuid)
-            res = self.audio_device.remove_story(str_uuid)
+            story_name = story_to_remove.name if story_to_remove else str_uuid
+            res = self._try_item(self.audio_device.remove_story, str_uuid)
             if res:
-                self.signal_message.emit(self.tr("👍 Story removed: '{}'").format(story_to_remove.name))
+                self.signal_message.emit(self.tr("👍 Story removed: '{}'").format(story_name))
                 success += 1
             else:
                 self.signal_showlog.emit()
-                self.signal_message.emit(self.tr("🛑 Failed to remove : '{}'").format(story_to_remove.name))
+                self.signal_message.emit(self.tr("🛑 Failed to remove : '{}'").format(story_name))
+                failed.append(story_name)
             self.signal_refresh.emit()
 
         if self.abort_process:
@@ -211,6 +236,7 @@ class ierWorker(QObject):
         # done
         self.signal_finished.emit()
         self.signal_refresh.emit()
+        self._report_failures(failed)
         self.signal_message.emit(self.tr("✅ {} stories removed").format(success))
 
     def _task_size(self):
