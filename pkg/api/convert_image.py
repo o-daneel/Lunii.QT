@@ -15,9 +15,28 @@ def pixel_toRGB565(r, g, b, a):
     # Return as two bytes (LSB first to reproduce same error as on FLAM)
     return value.to_bytes(2, byteorder='little')
 
+THUMBNAIL_PLACEHOLDER_COLOR = (128, 128, 128)
+
+def thumbnail_to_liff(image_data):
+    """Convert a story thumbnail to LIFF, falling back to a plain placeholder.
+    Returns (liff_data, is_placeholder)."""
+    if image_data:
+        try:
+            return image_to_liff(image_data), False
+        except (OSError, ValueError):
+            pass
+
+    placeholder = BytesIO()
+    Image.new("RGB", (104, 104), THUMBNAIL_PLACEHOLDER_COLOR).save(placeholder, format="PNG")
+    return image_to_liff(placeholder.getvalue()), True
+
 def image_to_liff(image_data):
     image_bytesio = BytesIO(image_data)
     img = Image.open(image_bytesio)
+
+    # palette, CMYK, grey + alpha... are not handled below
+    if img.mode not in ("RGB", "RGBA", "L"):
+        img = img.convert("RGBA" if img.has_transparency_data else "RGB")
 
     # reading image properties
     width, height = img.size

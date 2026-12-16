@@ -22,7 +22,7 @@ from pkg.api import stories
 from pkg.api.aes_keys import reverse_bytes
 from pkg.api.constants import *
 from pkg.api.convert_audio import audio_to_mp3, mp3_tag_cleanup, tags_removal_required, transcoding_required
-from pkg.api.convert_image import image_to_bitmap_rle4, image_to_liff
+from pkg.api.convert_image import image_to_bitmap_rle4, thumbnail_to_liff
 from pkg.api.device_lunii import secure_filename
 from pkg.api.stories import FILE_META, FILE_STUDIO_JSON, FILE_STUDIO_THUMB, FILE_THUMB, FILE_UUID, StoryList, Story, \
     StudioStory, aes_cipher, aes_decipher, archive_check_7zcontent, archive_check_plain, story_is_flam, story_is_studio, story_is_lunii, archive_check_zipcontent, xxtea_decipher
@@ -1440,9 +1440,11 @@ class FlamDevice(QtCore.QObject):
         thumb_path.mkdir(parents=True, exist_ok=True)
         thumb_path = thumb_path.joinpath("thumbnail.lif")
 
+        lif_data, is_placeholder = thumbnail_to_liff(one_story.get_picture())
+        if is_placeholder:
+            self.signal_logger.emit(logging.WARNING, QCoreApplication.translate("FlamDevice", "No usable thumbnail for '{}', a plain one is used").format(one_story.name))
+
         with open(thumb_path, "wb") as fp:
-            data = one_story.get_picture()
-            lif_data = image_to_liff(data)
             fp.write(lif_data)
 
     def __write(self, data_plain, output_path, file):
